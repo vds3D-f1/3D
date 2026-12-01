@@ -1,67 +1,52 @@
 /**
- * Aether Render Studio — Orquestrador Principal (app.js)
- * Responsável por: Autenticação local, controle de cota diária (3/dia),
- * fluxo de criação de roteiro/renderização, monetização por anúncios (30s/5s)
- * e liberação do Plano Pro via Pix Direto.
+ * app.js — Controle de Login, Limite Diário (3/dia), Fluxo de Criação,
+ * Monetização por Anúncios (30s / 5s) e Plano Pro via Pix Direto.
  */
 
 // ============================================================================
-// CONFIGURAÇÃO DE RECEBIMENTO DIRETO (PIX NA HORA) E CÓDIGOS PRO
+// CONFIGURAÇÃO DE PAGAMENTO PIX DIRETO E CÓDIGOS DE ATIVAÇÃO PRO
 // ============================================================================
 const LINK_PAGAMENTO_PIX_NA_HORA = "COLE_SEU_LINK_PIX_DIRETO_AQUI";
 
-// Códigos de ativação que você pode enviar ao cliente após confirmar o Pix
 const CODIGOS_ATIVACAO_PRO = [
-  "AETHER-PRO-2026",
-  "STUDIO-VITALICIO-916",
-  "PIX-LIBERADO-PRO"
+  "STUDIO-PRO-2026",
+  "PIX-LIBERADO-PRO",
+  "VITALICIO-916-PRO"
 ];
 
 // ============================================================================
-// CONSTANTES DO SISTEMA E CHAVES DE ARMAZENAMENTO
+// CONSTANTES E ESTADO
 // ============================================================================
 const STORAGE_KEYS = {
-  USER: "aether_studio_user_v1",
-  QUOTA: "aether_studio_quota_v1",
-  PRO_STATUS: "aether_studio_pro_v1"
+  USER: "studio_render_user_v1",
+  QUOTA: "studio_render_quota_v1",
+  PRO: "studio_render_pro_v1"
 };
 
 const MAX_DAILY_VIDEOS = 3;
-const TOTAL_DURATION_MS = 30000; // 30 segundos exatos (5 cenas x 6s)
+const TOTAL_DURATION_MS = 30000;
 const SCENE_DURATION_MS = 6000;
 
-// ============================================================================
-// ESTADO GLOBAL DA APLICAÇÃO
-// ============================================================================
 const AppState = {
   user: null,
   isPro: false,
-  quota: {
-    date: "",
-    used: 0
-  },
+  quota: { date: "", used: 0 },
   currentScript: null,
   isRendering: false,
-  renderAbortController: null,
+  abortController: null,
   recordedBlob: null,
-  recordedFilename: "video-studio-1080x1920.webm",
+  recordedFilename: "video-1080x1920.webm",
   adTimerId: null,
   quotaTimerId: null
 };
 
-// ============================================================================
-// REFERÊNCIAS DE ELEMENTOS DO DOM
-// (Ajuste aqui caso algum ID no seu index.html tenha nome diferente)
-// ============================================================================
 const DOM = {
-  // Login
   loginScreen: document.getElementById("login-screen"),
   loginForm: document.getElementById("login-form"),
   loginEmail: document.getElementById("login-email"),
   loginPassword: document.getElementById("login-password"),
   loginError: document.getElementById("login-error"),
 
-  // Workspace e Cabeçalho
   workspace: document.getElementById("studio-workspace"),
   userEmailDisplay: document.getElementById("user-email-display"),
   logoutBtn: document.getElementById("logout-btn"),
@@ -70,26 +55,22 @@ const DOM = {
   proBadge: document.getElementById("pro-badge"),
   upgradeBtn: document.getElementById("upgrade-btn"),
 
-  // Controles de Criação
   topicInput: document.getElementById("topic-input"),
   visualModeSelect: document.getElementById("visual-mode-select"),
   executeBtn: document.getElementById("execute-btn"),
   cancelBtn: document.getElementById("cancel-btn"),
   reRenderBtn: document.getElementById("re-render-btn"),
 
-  // Status, Progresso e Roteiro
   statusBadge: document.getElementById("status-badge"),
   renderProgressBar: document.getElementById("render-progress-bar"),
   renderProgressText: document.getElementById("render-progress-text"),
   currentSceneLabel: document.getElementById("current-scene-label"),
   scriptContainer: document.getElementById("script-container"),
 
-  // Preview e Download
   previewCanvas: document.getElementById("preview-canvas"),
   downloadBtn: document.getElementById("download-btn"),
   downloadInfo: document.getElementById("download-info"),
 
-  // Modal de Anúncios (30s / 5s)
   adModal: document.getElementById("ad-modal"),
   adStepLabel: document.getElementById("ad-step-label"),
   adCountdownText: document.getElementById("ad-countdown-text"),
@@ -97,7 +78,6 @@ const DOM = {
   adFinalDownloadBtn: document.getElementById("ad-final-download-btn"),
   adCloseBtn: document.getElementById("ad-close-btn"),
 
-  // Modal Plano Pro (Pix Direto)
   proModal: document.getElementById("pro-modal"),
   proCloseBtn: document.getElementById("pro-close-btn"),
   pixPayBtn: document.getElementById("pix-pay-btn"),
@@ -107,38 +87,13 @@ const DOM = {
 };
 
 // ============================================================================
-// UTILITÁRIOS DE DATA E FORMATAÇÃO
+// UTILITÁRIOS
 // ============================================================================
-function getLocalDateKey() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function getTimeUntilMidnightFormatted() {
-  const now = new Date();
-  const midnight = new Date(now);
-  midnight.setHours(24, 0, 0, 0);
-  const diffMs = Math.max(0, midnight.getTime() - now.getTime());
-
-  const hours = Math.floor(diffMs / 3600000);
-  const minutes = Math.floor((diffMs % 3600000) / 60000);
-  const seconds = Math.floor((diffMs % 60000) / 1000);
-
-  return (
-    String(hours).padStart(2, "0") + ":" +
-    String(minutes).padStart(2, "0") + ":" +
-    String(seconds).padStart(2, "0")
-  );
-}
-
-function showElement(el) {
+function show(el) {
   if (el) el.classList.remove("hidden");
 }
 
-function hideElement(el) {
+function hide(el) {
   if (el) el.classList.add("hidden");
 }
 
@@ -148,16 +103,41 @@ function setStatus(text, type = "neutral") {
   DOM.statusBadge.dataset.status = type;
 }
 
+function getLocalDateKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getTimeUntilMidnight() {
+  const now = new Date();
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  const diff = Math.max(0, midnight.getTime() - now.getTime());
+
+  const h = String(Math.floor(diff / 3600000)).padStart(2, "0");
+  const m = String(Math.floor((diff % 3600000) / 60000)).padStart(2, "0");
+  const s = String(Math.floor((diff % 60000) / 1000)).padStart(2, "0");
+  return `${h}:${m}:${s}`;
+}
+
 // ============================================================================
-// GERENCIAMENTO DE LOGIN (LOCALSTORAGE + ESTRUTURA PRONTA PARA FIREBASE AUTH)
+// LOGIN OBRIGATÓRIO (LOCALSTORAGE + PRONTO PARA FIREBASE AUTH)
 // ============================================================================
 function initAuth() {
-  const savedUserRaw = localStorage.getItem(STORAGE_KEYS.USER);
-  if (savedUserRaw) {
+  // Limpa parâmetros de URL caso tenha ocorrido recarregamento anterior
+  if (window.location.search) {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+
+  const raw = localStorage.getItem(STORAGE_KEYS.USER);
+  if (raw) {
     try {
-      const parsed = JSON.parse(savedUserRaw);
-      if (parsed && parsed.email) {
-        AppState.user = parsed;
+      const user = JSON.parse(raw);
+      if (user && user.email) {
+        AppState.user = user;
         enterStudio();
         return;
       }
@@ -165,54 +145,41 @@ function initAuth() {
       localStorage.removeItem(STORAGE_KEYS.USER);
     }
   }
-  showLoginScreen();
-}
-
-function showLoginScreen() {
-  showElement(DOM.loginScreen);
-  hideElement(DOM.workspace);
+  show(DOM.loginScreen);
+  hide(DOM.workspace);
 }
 
 function enterStudio() {
-  hideElement(DOM.loginScreen);
-  showElement(DOM.workspace);
-
-  if (DOM.userEmailDisplay && AppState.user) {
-    DOM.userEmailDisplay.textContent = AppState.user.email;
-  }
+  hide(DOM.loginScreen);
+  show(DOM.workspace);
+  DOM.userEmailDisplay.textContent = AppState.user.email;
 
   loadProStatus();
-  loadAndSyncDailyQuota();
-  startQuotaMidnightWatcher();
+  loadDailyQuota();
+  startQuotaWatcher();
 }
 
-async function handleLoginSubmit(event) {
+function handleLoginSubmit(event) {
   event.preventDefault();
-  if (DOM.loginError) {
-    DOM.loginError.textContent = "";
-    hideElement(DOM.loginError);
-  }
+  hide(DOM.loginError);
 
-  const email = (DOM.loginEmail?.value || "").trim().toLowerCase();
-  const password = DOM.loginPassword?.value || "";
+  const email = (DOM.loginEmail.value || "").trim().toLowerCase();
+  const password = DOM.loginPassword.value || "";
 
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(email)) {
-    displayLoginError("Informe um endereço de e-mail válido.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    DOM.loginError.textContent = "Informe um endereço de e-mail válido.";
+    show(DOM.loginError);
     return;
   }
 
   if (password.length < 6) {
-    displayLoginError("A senha deve conter pelo menos 6 caracteres.");
+    DOM.loginError.textContent = "A senha deve conter no mínimo 6 caracteres.";
+    show(DOM.loginError);
     return;
   }
 
-  /*
-   * PONTO DE INTEGRAÇÃO FIREBASE AUTH (GRATUITO):
-   * Para conectar ao Firebase Auth futuramente, substitua o bloco local abaixo por:
-   * const cred = await firebase.auth().signInWithEmailAndPassword(email, password);
-   * AppState.user = { uid: cred.user.uid, email: cred.user.email };
-   */
+  // Estrutura pronta para Firebase Auth:
+  // const cred = await firebase.auth().signInWithEmailAndPassword(email, password);
   AppState.user = {
     email,
     loggedAt: new Date().toISOString()
@@ -222,48 +189,32 @@ async function handleLoginSubmit(event) {
   enterStudio();
 }
 
-function displayLoginError(message) {
-  if (!DOM.loginError) return;
-  DOM.loginError.textContent = message;
-  showElement(DOM.loginError);
-}
-
 function handleLogout() {
-  if (AppState.isRendering) {
-    cancelRender();
-  }
+  if (AppState.isRendering) cancelRender();
   localStorage.removeItem(STORAGE_KEYS.USER);
   AppState.user = null;
-  if (DOM.loginPassword) DOM.loginPassword.value = "";
-  showLoginScreen();
+  DOM.loginPassword.value = "";
+  show(DOM.loginScreen);
+  hide(DOM.workspace);
 }
 
 // ============================================================================
-// CONTROLE RIGOROSO DE COTA DIÁRIA (3 VÍDEOS/DIA COM RESET À MEIA-NOITE)
+// COTA DIÁRIA DE 3 VÍDEOS (RESET AUTOMÁTICO À MEIA-NOITE)
 // ============================================================================
-function loadAndSyncDailyQuota() {
+function loadDailyQuota() {
   const today = getLocalDateKey();
-  const raw = localStorage.getItem(STORAGE_KEYS.QUOTA);
+  let data = { date: today, used: 0 };
 
-  let quotaData = { date: today, used: 0 };
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.date === today && typeof parsed.used === "number") {
-        quotaData = parsed;
-      }
-    } catch (_) {
-      quotaData = { date: today, used: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUOTA) || "null");
+    if (saved && saved.date === today && typeof saved.used === "number") {
+      data = saved;
     }
-  }
+  } catch (_) {}
 
-  AppState.quota = quotaData;
-  saveQuota();
-  updateQuotaUI();
-}
-
-function saveQuota() {
+  AppState.quota = data;
   localStorage.setItem(STORAGE_KEYS.QUOTA, JSON.stringify(AppState.quota));
+  updateQuotaUI();
 }
 
 function getRemainingQuota() {
@@ -271,67 +222,57 @@ function getRemainingQuota() {
   const today = getLocalDateKey();
   if (AppState.quota.date !== today) {
     AppState.quota = { date: today, used: 0 };
-    saveQuota();
+    localStorage.setItem(STORAGE_KEYS.QUOTA, JSON.stringify(AppState.quota));
   }
   return Math.max(0, MAX_DAILY_VIDEOS - AppState.quota.used);
 }
 
-function consumeOneQuotaCredit() {
+function consumeQuota() {
   if (AppState.isPro) return;
   const today = getLocalDateKey();
   if (AppState.quota.date !== today) {
     AppState.quota = { date: today, used: 0 };
   }
   AppState.quota.used = Math.min(MAX_DAILY_VIDEOS, AppState.quota.used + 1);
-  saveQuota();
+  localStorage.setItem(STORAGE_KEYS.QUOTA, JSON.stringify(AppState.quota));
   updateQuotaUI();
 }
 
 function updateQuotaUI() {
   if (AppState.isPro) {
-    if (DOM.quotaIndicator) {
-      DOM.quotaIndicator.textContent = "Cota diária: Ilimitada (Plano Pro)";
-    }
-    if (DOM.quotaResetTimer) {
-      hideElement(DOM.quotaResetTimer);
-    }
-    if (DOM.executeBtn && !AppState.isRendering) {
-      DOM.executeBtn.disabled = false;
-    }
+    DOM.quotaIndicator.textContent = "Cota diária: Ilimitada (Pro)";
+    hide(DOM.quotaResetTimer);
+    if (!AppState.isRendering) DOM.executeBtn.disabled = false;
     return;
   }
 
   const remaining = getRemainingQuota();
-  if (DOM.quotaIndicator) {
-    DOM.quotaIndicator.textContent = `Cota diária: ${remaining}/${MAX_DAILY_VIDEOS} restantes`;
-  }
+  DOM.quotaIndicator.textContent = `Cota diária: ${remaining}/${MAX_DAILY_VIDEOS} restantes`;
 
   if (remaining <= 0) {
-    if (DOM.executeBtn) DOM.executeBtn.disabled = true;
-    if (DOM.reRenderBtn) DOM.reRenderBtn.disabled = true;
-    if (DOM.quotaResetTimer) {
-      DOM.quotaResetTimer.textContent = `Renova em ${getTimeUntilMidnightFormatted()}`;
-      showElement(DOM.quotaResetTimer);
-    }
+    DOM.executeBtn.disabled = true;
+    DOM.reRenderBtn.disabled = true;
+    DOM.quotaResetTimer.textContent = `Renova em ${getTimeUntilMidnight()}`;
+    show(DOM.quotaResetTimer);
     if (!AppState.isRendering) {
       setStatus("Limite diário atingido", "warning");
     }
   } else {
-    if (DOM.executeBtn && !AppState.isRendering) DOM.executeBtn.disabled = false;
-    if (DOM.reRenderBtn && !AppState.isRendering) DOM.reRenderBtn.disabled = false;
-    if (DOM.quotaResetTimer) hideElement(DOM.quotaResetTimer);
+    hide(DOM.quotaResetTimer);
+    if (!AppState.isRendering) {
+      DOM.executeBtn.disabled = false;
+      DOM.reRenderBtn.disabled = false;
+    }
   }
 }
 
-function startQuotaMidnightWatcher() {
+function startQuotaWatcher() {
   if (AppState.quotaTimerId) clearInterval(AppState.quotaTimerId);
   AppState.quotaTimerId = setInterval(() => {
     const today = getLocalDateKey();
     if (AppState.quota.date !== today) {
-      loadAndSyncDailyQuota();
-      if (!AppState.isRendering) {
-        setStatus("Cota diária renovada", "neutral");
-      }
+      loadDailyQuota();
+      if (!AppState.isRendering) setStatus("Cota renovada", "neutral");
     } else if (!AppState.isPro && getRemainingQuota() <= 0) {
       updateQuotaUI();
     }
@@ -339,178 +280,128 @@ function startQuotaMidnightWatcher() {
 }
 
 // ============================================================================
-// PLANO PRO E PAGAMENTO VIA PIX DIRETO NA HORA
+// PLANO PRO E PIX DIRETO
 // ============================================================================
 function loadProStatus() {
-  const saved = localStorage.getItem(STORAGE_KEYS.PRO_STATUS);
-  AppState.isPro = saved === "ACTIVE";
+  AppState.isPro = localStorage.getItem(STORAGE_KEYS.PRO) === "ACTIVE";
   updateProUI();
 }
 
 function updateProUI() {
   if (AppState.isPro) {
-    showElement(DOM.proBadge);
-    if (DOM.upgradeBtn) {
-      DOM.upgradeBtn.textContent = "Plano Pro Ativo";
-      DOM.upgradeBtn.disabled = true;
-    }
+    show(DOM.proBadge);
+    DOM.upgradeBtn.textContent = "Pro Ativo";
+    DOM.upgradeBtn.disabled = true;
   } else {
-    hideElement(DOM.proBadge);
-    if (DOM.upgradeBtn) {
-      DOM.upgradeBtn.textContent = "Fazer Upgrade";
-      DOM.upgradeBtn.disabled = false;
-    }
+    hide(DOM.proBadge);
+    DOM.upgradeBtn.textContent = "Fazer Upgrade";
+    DOM.upgradeBtn.disabled = false;
   }
   updateQuotaUI();
 }
 
 function openProModal() {
-  if (!DOM.proModal) return;
-  if (DOM.activationFeedback) {
-    DOM.activationFeedback.textContent = "";
-    hideElement(DOM.activationFeedback);
-  }
-  showElement(DOM.proModal);
+  hide(DOM.activationFeedback);
+  show(DOM.proModal);
 }
 
 function closeProModal() {
-  if (DOM.proModal) hideElement(DOM.proModal);
+  hide(DOM.proModal);
 }
 
-function handlePixDirectPayment() {
+function handlePixPayClick() {
   if (
     !LINK_PAGAMENTO_PIX_NA_HORA ||
     LINK_PAGAMENTO_PIX_NA_HORA === "COLE_SEU_LINK_PIX_DIRETO_AQUI"
   ) {
-    showActivationFeedback(
-      "Link Pix ainda não configurado no arquivo app.js (LINK_PAGAMENTO_PIX_NA_HORA).",
-      true
-    );
+    DOM.activationFeedback.textContent =
+      "Configure seu link Pix na variável LINK_PAGAMENTO_PIX_NA_HORA em app.js.";
+    DOM.activationFeedback.style.color = "#FDD663";
+    show(DOM.activationFeedback);
     return;
   }
   window.open(LINK_PAGAMENTO_PIX_NA_HORA, "_blank", "noopener,noreferrer");
 }
 
-function handleActivateProCode() {
-  const code = (DOM.activationCodeInput?.value || "").trim().toUpperCase();
-  if (!code) {
-    showActivationFeedback("Digite o código de ativação recebido após o Pix.", true);
+function handleActivateCode() {
+  const code = (DOM.activationCodeInput.value || "").trim().toUpperCase();
+  const valid = CODIGOS_ATIVACAO_PRO.some((c) => c.toUpperCase() === code);
+
+  if (!valid) {
+    DOM.activationFeedback.textContent = "Código de ativação inválido.";
+    DOM.activationFeedback.style.color = "#F28B82";
+    show(DOM.activationFeedback);
     return;
   }
 
-  const isValid = CODIGOS_ATIVACAO_PRO.some(
-    (validCode) => validCode.toUpperCase() === code
-  );
-
-  if (!isValid) {
-    showActivationFeedback("Código inválido. Verifique e tente novamente.", true);
-    return;
-  }
-
-  localStorage.setItem(STORAGE_KEYS.PRO_STATUS, "ACTIVE");
+  localStorage.setItem(STORAGE_KEYS.PRO, "ACTIVE");
   AppState.isPro = true;
   updateProUI();
-  showActivationFeedback("Plano Pro ativado com sucesso neste navegador.", false);
 
-  setTimeout(() => {
-    closeProModal();
-  }, 1200);
-}
+  DOM.activationFeedback.textContent = "Plano Pro liberado com sucesso.";
+  DOM.activationFeedback.style.color = "#81C995";
+  show(DOM.activationFeedback);
 
-function showActivationFeedback(message, isError) {
-  if (!DOM.activationFeedback) return;
-  DOM.activationFeedback.textContent = message;
-  DOM.activationFeedback.style.color = isError ? "#F28B82" : "#81C995";
-  showElement(DOM.activationFeedback);
+  setTimeout(closeProModal, 1100);
 }
 
 // ============================================================================
-// INTEGRAÇÃO COM OS MOTORES (AI-DIRECTOR, VIDEO-ENGINE, AUDIO-EXPORT)
+// ROTEIRO E RENDERIZAÇÃO 30 SEGUNDOS (1080x1920 @ 60 FPS)
 // ============================================================================
-function generateScriptFromDirector(topic, visualMode) {
-  // Suporta múltiplos padrões de exportação global caso os outros módulos usem nomes próximos
-  if (window.AIDirector && typeof window.AIDirector.generateScript === "function") {
-    return window.AIDirector.generateScript(topic, visualMode);
-  }
-  if (window.AIDirector && typeof window.AIDirector.createScript === "function") {
-    return window.AIDirector.createScript(topic, visualMode);
-  }
-  if (typeof window.generateProceduralScript === "function") {
-    return window.generateProceduralScript(topic, visualMode);
-  }
-  throw new Error("Módulo ai-director.js não carregado ou incompatível.");
-}
-
-function renderScriptEditor(script) {
-  if (!DOM.scriptContainer || !script || !Array.isArray(script.scenes)) return;
+function renderScriptCards(script) {
   DOM.scriptContainer.innerHTML = "";
 
-  const metaBar = document.createElement("div");
-  metaBar.className = "script-meta-bar";
-  metaBar.textContent = `Categoria: ${script.category || "Geral"} | Paleta: ${script.tone || "Cinematográfico"}`;
-  DOM.scriptContainer.appendChild(metaBar);
+  const meta = document.createElement("div");
+  meta.className = "script-meta-bar";
+  meta.textContent = `${script.category} • ${script.tone}`;
+  DOM.scriptContainer.appendChild(meta);
 
   script.scenes.forEach((scene, index) => {
     const card = document.createElement("div");
     card.className = "scene-card";
-    card.dataset.sceneIndex = String(index);
+    card.dataset.index = String(index);
 
-    const header = document.createElement("div");
-    header.className = "scene-card-header";
+    const head = document.createElement("div");
+    head.className = "scene-card-header";
 
     const title = document.createElement("span");
     title.className = "scene-title";
     title.textContent = `Cena ${index + 1} (${index * 6}s - ${(index + 1) * 6}s)`;
 
-    const cameraTag = document.createElement("span");
-    cameraTag.className = "scene-camera";
-    cameraTag.textContent = scene.cameraMove || scene.camera || "Panorâmica";
+    const cam = document.createElement("span");
+    cam.className = "scene-camera";
+    cam.textContent = scene.cameraMove;
 
-    header.appendChild(title);
-    header.appendChild(cameraTag);
+    head.appendChild(title);
+    head.appendChild(cam);
 
-    const textarea = document.createElement("textarea");
-    textarea.className = "scene-narration-input";
-    textarea.rows = 2;
-    textarea.value = scene.narration || scene.text || "";
-    textarea.setAttribute("aria-label", `Narração da cena ${index + 1}`);
+    const input = document.createElement("textarea");
+    input.className = "scene-narration-input";
+    input.rows = 2;
+    input.value = scene.narration;
 
-    textarea.addEventListener("input", (e) => {
-      const updatedText = e.target.value;
-      scene.narration = updatedText;
-      scene.text = updatedText;
-      if (AppState.currentScript && AppState.currentScript.scenes[index]) {
-        AppState.currentScript.scenes[index].narration = updatedText;
-        AppState.currentScript.scenes[index].text = updatedText;
-      }
+    input.addEventListener("input", (e) => {
+      scene.narration = e.target.value;
+      scene.text = e.target.value;
+      window.AIDirector.refreshSceneWords(scene);
     });
 
-    card.appendChild(header);
-    card.appendChild(textarea);
+    card.appendChild(head);
+    card.appendChild(input);
     DOM.scriptContainer.appendChild(card);
   });
 
-  if (DOM.reRenderBtn) {
-    showElement(DOM.reRenderBtn);
-  }
+  show(DOM.reRenderBtn);
 }
 
-function highlightActiveScene(sceneIndex) {
-  if (!DOM.scriptContainer) return;
+function highlightSceneCard(activeIndex) {
   const cards = DOM.scriptContainer.querySelectorAll(".scene-card");
   cards.forEach((card, idx) => {
-    if (idx === sceneIndex) {
-      card.classList.add("active");
-    } else {
-      card.classList.remove("active");
-    }
+    card.classList.toggle("active", idx === activeIndex);
   });
 }
 
-// ============================================================================
-// FLUXO DE EXECUÇÃO E RENDERIZAÇÃO EM TEMPO REAL (30 SEGUNDOS / 60 FPS)
-// ============================================================================
-async function handleExecuteClick() {
+async function handleExecute() {
   if (AppState.isRendering) return;
 
   if (!AppState.isPro && getRemainingQuota() <= 0) {
@@ -519,331 +410,210 @@ async function handleExecuteClick() {
     return;
   }
 
-  const topic = (DOM.topicInput?.value || "").trim();
+  const topic = (DOM.topicInput.value || "").trim();
   if (topic.length < 3) {
-    setStatus("Digite um tema válido", "warning");
-    if (DOM.topicInput) DOM.topicInput.focus();
+    setStatus("Informe um tema para o vídeo", "warning");
+    DOM.topicInput.focus();
     return;
   }
 
-  const visualMode = DOM.visualModeSelect?.value || "3d";
+  const mode = DOM.visualModeSelect.value;
+  const script = window.AIDirector.generateScript(topic, mode);
+  AppState.currentScript = script;
+  renderScriptCards(script);
 
-  try {
-    setStatus("Gerando roteiro procedural...", "working");
-    const script = generateScriptFromDirector(topic, visualMode);
-    AppState.currentScript = script;
-    renderScriptEditor(script);
-
-    await startFullRenderPipeline(script, visualMode);
-  } catch (err) {
-    console.error("Erro ao executar geração:", err);
-    setStatus("Erro no processamento", "error");
-    resetRenderControls();
-  }
+  await runRenderPipeline(script, mode);
 }
 
-async function handleReRenderClick() {
+async function handleReRender() {
   if (AppState.isRendering || !AppState.currentScript) return;
   if (!AppState.isPro && getRemainingQuota() <= 0) {
     updateQuotaUI();
     openProModal();
     return;
   }
-  const visualMode = DOM.visualModeSelect?.value || "3d";
-  await startFullRenderPipeline(AppState.currentScript, visualMode);
+  const mode = DOM.visualModeSelect.value;
+  AppState.currentScript.visualMode = mode;
+  await runRenderPipeline(AppState.currentScript, mode);
 }
 
-async function startFullRenderPipeline(script, visualMode) {
+async function runRenderPipeline(script, mode) {
   AppState.isRendering = true;
   AppState.recordedBlob = null;
-  AppState.renderAbortController = new AbortController();
-  const { signal } = AppState.renderAbortController;
+  AppState.abortController = new AbortController();
+  const { signal } = AppState.abortController;
 
-  if (DOM.executeBtn) DOM.executeBtn.disabled = true;
-  if (DOM.reRenderBtn) DOM.reRenderBtn.disabled = true;
-  if (DOM.downloadBtn) DOM.downloadBtn.disabled = true;
-  if (DOM.cancelBtn) showElement(DOM.cancelBtn);
+  DOM.executeBtn.disabled = true;
+  DOM.reRenderBtn.disabled = true;
+  DOM.downloadBtn.disabled = true;
+  show(DOM.cancelBtn);
+  DOM.downloadInfo.textContent = "Renderização em andamento...";
 
-  updateRenderProgress(0, 0);
-  setStatus("Inicializando motor gráfico 1080x1920...", "working");
-
-  const canvas = DOM.previewCanvas;
-  if (!canvas) {
-    throw new Error("Canvas de preview não encontrado no DOM.");
-  }
-
-  // Garante resolução Full HD vertical 9:16
-  canvas.width = 1080;
-  canvas.height = 1920;
-
-  let videoEngineReady = false;
-  let audioExportStarted = false;
+  updateProgress(0, 0);
+  setStatus("Preparando motor gráfico...", "working");
 
   try {
-    // 1. Inicializa o VideoEngine
-    if (window.VideoEngine && typeof window.VideoEngine.init === "function") {
-      await window.VideoEngine.init(canvas, script, visualMode);
-      videoEngineReady = true;
-    } else {
-      throw new Error("Módulo video-engine.js não encontrado.");
-    }
+    await window.VideoEngine.init(DOM.previewCanvas, script, mode);
+    await window.AudioExport.startRecording(DOM.previewCanvas, script, {
+      fps: 60,
+      bitrate: 8000000
+    });
 
-    // 2. Inicia captura de áudio + vídeo (8 Mbps) e narração
-    let recordingPromise = null;
-    if (window.AudioExport && typeof window.AudioExport.startRecording === "function") {
-      recordingPromise = window.AudioExport.startRecording(canvas, script, {
-        bitrate: 8000000,
-        fps: 60,
-        durationMs: TOTAL_DURATION_MS
-      });
-      audioExportStarted = true;
-    } else {
-      throw new Error("Módulo audio-export.js não encontrado.");
-    }
+    setStatus("Renderizando 1080x1920 @ 60fps", "working");
 
-    setStatus("Renderizando 60 FPS em tempo real...", "working");
-
-    // 3. Loop de renderização sincronizado por 30 segundos exatos
-    const startTime = performance.now();
-    let lastSceneIndex = -1;
+    const start = performance.now();
+    let lastScene = -1;
 
     await new Promise((resolve, reject) => {
-      function frameLoop(now) {
+      function tick(now) {
         if (signal.aborted) {
-          reject(new Error("RENDER_ABORTED"));
+          reject(new Error("ABORTED"));
           return;
         }
 
-        const elapsedMs = now - startTime;
-        const clampedMs = Math.min(elapsedMs, TOTAL_DURATION_MS);
-        const sceneIndex = Math.min(4, Math.floor(clampedMs / SCENE_DURATION_MS));
+        const elapsed = now - start;
+        const clamped = Math.min(elapsed, TOTAL_DURATION_MS);
+        const sceneIdx = Math.min(4, Math.floor(clamped / SCENE_DURATION_MS));
 
-        if (sceneIndex !== lastSceneIndex) {
-          lastSceneIndex = sceneIndex;
-          highlightActiveScene(sceneIndex);
-
-          // Dispara transição/efeito sonoro de cena se disponível no AudioExport
-          if (
-            window.AudioExport &&
-            typeof window.AudioExport.onSceneChange === "function"
-          ) {
-            window.AudioExport.onSceneChange(sceneIndex, script.scenes[sceneIndex]);
-          }
+        if (sceneIdx !== lastScene) {
+          lastScene = sceneIdx;
+          highlightSceneCard(sceneIdx);
+          window.AudioExport.onSceneChange(sceneIdx, script.scenes[sceneIdx]);
         }
 
-        // Atualiza métricas de áudio reativo, se disponível
-        const audioLevel =
-          window.AudioExport && typeof window.AudioExport.getAudioLevel === "function"
-            ? window.AudioExport.getAudioLevel()
-            : 0;
+        const audioLevel = window.AudioExport.getAudioLevel();
+        window.VideoEngine.renderFrame(clamped, sceneIdx, audioLevel);
+        updateProgress(clamped, sceneIdx + 1);
 
-        // Renderiza o quadro atual
-        window.VideoEngine.renderFrame(clampedMs, sceneIndex, audioLevel);
-
-        updateRenderProgress(clampedMs, sceneIndex + 1);
-
-        if (elapsedMs >= TOTAL_DURATION_MS) {
+        if (elapsed >= TOTAL_DURATION_MS) {
           resolve();
         } else {
-          requestAnimationFrame(frameLoop);
+          requestAnimationFrame(tick);
         }
       }
 
-      requestAnimationFrame(frameLoop);
+      requestAnimationFrame(tick);
     });
 
-    // 4. Finaliza gravação e gera Blob de alta qualidade
-    setStatus("Finalizando codificação de vídeo...", "working");
+    setStatus("Codificando vídeo final...", "working");
+    const blob = await window.AudioExport.stopRecording();
+    if (!blob) throw new Error("Falha ao gerar vídeo");
 
-    let finalBlob = null;
-    if (typeof window.AudioExport.stopRecording === "function") {
-      finalBlob = await window.AudioExport.stopRecording();
-    } else if (recordingPromise) {
-      finalBlob = await recordingPromise;
-    }
-
-    if (!finalBlob) {
-      throw new Error("Falha ao gerar o arquivo de vídeo gravado.");
-    }
-
-    AppState.recordedBlob = finalBlob;
-    const ext = finalBlob.type && finalBlob.type.includes("mp4") ? "mp4" : "webm";
-    const slug = (script.topic || "video-studio")
+    AppState.recordedBlob = blob;
+    const ext = blob.type.includes("mp4") ? "mp4" : "webm";
+    const slug = script.topic
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "")
-      .slice(0, 32);
-    AppState.recordedFilename = `${slug || "video"}-1080x1920.${ext}`;
+      .slice(0, 28);
+    AppState.recordedFilename = `${slug || "studio-video"}-1080x1920.${ext}`;
 
-    // Desconta 1 crédito da cota diária somente após conclusão bem-sucedida
-    consumeOneQuotaCredit();
+    consumeQuota();
 
-    if (DOM.downloadBtn) DOM.downloadBtn.disabled = false;
-    if (DOM.downloadInfo) {
-      const sizeMb = (finalBlob.size / (1024 * 1024)).toFixed(2);
-      DOM.downloadInfo.textContent = `Pronto para download (${sizeMb} MB | 1080x1920 | 60 FPS)`;
-    }
-
+    const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+    DOM.downloadInfo.textContent = `Arquivo pronto (${sizeMb} MB • 1080x1920 • 60 FPS)`;
+    DOM.downloadBtn.disabled = false;
     setStatus("Renderização concluída", "success");
   } catch (err) {
-    if (err && err.message === "RENDER_ABORTED") {
+    if (err && err.message === "ABORTED") {
       setStatus("Renderização cancelada", "warning");
+      DOM.downloadInfo.textContent = "Renderização cancelada pelo usuário";
     } else {
-      console.error("Erro no pipeline de renderização:", err);
-      setStatus("Falha na renderização", "error");
+      console.error(err);
+      setStatus("Erro na renderização", "error");
+      DOM.downloadInfo.textContent = "Erro ao codificar o vídeo";
     }
-
-    if (audioExportStarted && window.AudioExport && typeof window.AudioExport.abortRecording === "function") {
-      window.AudioExport.abortRecording();
-    }
+    window.AudioExport.abortRecording();
   } finally {
-    if (videoEngineReady && window.VideoEngine && typeof window.VideoEngine.dispose === "function") {
-      window.VideoEngine.dispose();
-    }
-    resetRenderControls();
+    window.VideoEngine.dispose();
+    AppState.isRendering = false;
+    AppState.abortController = null;
+    hide(DOM.cancelBtn);
+    updateQuotaUI();
   }
 }
 
 function cancelRender() {
-  if (!AppState.isRendering || !AppState.renderAbortController) return;
-  AppState.renderAbortController.abort();
+  if (AppState.isRendering && AppState.abortController) {
+    AppState.abortController.abort();
+  }
 }
 
-function resetRenderControls() {
-  AppState.isRendering = false;
-  AppState.renderAbortController = null;
-  if (DOM.cancelBtn) hideElement(DOM.cancelBtn);
-  if (DOM.reRenderBtn) DOM.reRenderBtn.disabled = !AppState.isPro && getRemainingQuota() <= 0;
-  updateQuotaUI();
-}
-
-function updateRenderProgress(elapsedMs, sceneNumber) {
+function updateProgress(elapsedMs, sceneNumber) {
   const pct = Math.min(100, (elapsedMs / TOTAL_DURATION_MS) * 100);
-  const secondsStr = (elapsedMs / 1000).toFixed(1).padStart(4, "0");
-
-  if (DOM.renderProgressBar) {
-    DOM.renderProgressBar.style.width = `${pct.toFixed(2)}%`;
-  }
-  if (DOM.renderProgressText) {
-    DOM.renderProgressText.textContent = `${secondsStr}s / 30.0s`;
-  }
-  if (DOM.currentSceneLabel) {
-    const labelScene = sceneNumber > 0 ? sceneNumber : "--";
-    DOM.currentSceneLabel.textContent = `Cena: ${labelScene} / 5`;
-  }
+  DOM.renderProgressBar.style.width = `${pct.toFixed(2)}%`;
+  DOM.renderProgressText.textContent = `${(elapsedMs / 1000).toFixed(1).padStart(4, "0")}s / 30.0s`;
+  DOM.currentSceneLabel.textContent = `Cena: ${sceneNumber > 0 ? sceneNumber : "--"} / 5`;
 }
 
 // ============================================================================
-// FLUXO DE MONETIZAÇÃO NO DOWNLOAD (ANÚNCIOS DE 30s E 5s)
+// MONETIZAÇÃO NO DOWNLOAD (70% -> 1 ANÚNCIO 30s | 30% -> 30s + 5s)
 // ============================================================================
 function handleDownloadClick() {
   if (!AppState.recordedBlob) return;
 
-  // Usuários do Plano Pro baixam imediatamente sem anúncios
   if (AppState.isPro) {
-    triggerDirectFileSave();
+    saveRecordedFile();
     return;
   }
 
-  openAdMonetizationFlow();
+  startAdFlow();
 }
 
-function openAdMonetizationFlow() {
-  if (!DOM.adModal) {
-    triggerDirectFileSave();
-    return;
-  }
-
+function startAdFlow() {
   if (AppState.adTimerId) {
     clearInterval(AppState.adTimerId);
     AppState.adTimerId = null;
   }
 
-  // Regra de negócio:
-  // 70% de chance -> 1 anúncio de 30 segundos
-  // 30% de chance -> 2 anúncios em sequência (30s + 5s)
-  const useTwoAds = Math.random() >= 0.7;
-  const adQueue = useTwoAds ? [30, 5] : [30];
+  // 70% de chance -> 1 anúncio de 30s; 30% de chance -> 2 anúncios (30s e depois 5s)
+  const queue = Math.random() < 0.7 ? [30] : [30, 5];
 
-  if (DOM.adFinalDownloadBtn) {
-    DOM.adFinalDownloadBtn.disabled = true;
-    DOM.adFinalDownloadBtn.textContent = "Aguarde a conclusão...";
-    hideElement(DOM.adFinalDownloadBtn);
-  }
-  if (DOM.adCloseBtn) {
-    // Modal bloqueante durante a exibição obrigatória do anúncio
-    DOM.adCloseBtn.disabled = true;
-    hideElement(DOM.adCloseBtn);
-  }
+  DOM.adFinalDownloadBtn.disabled = true;
+  DOM.adFinalDownloadBtn.textContent = "Aguarde a conclusão do anúncio...";
+  hide(DOM.adCloseBtn);
+  show(DOM.adModal);
 
-  showElement(DOM.adModal);
-  runAdStep(adQueue, 0);
+  runAdStep(queue, 0);
 }
 
-function runAdStep(adQueue, stepIndex) {
-  const totalAds = adQueue.length;
-  const durationSeconds = adQueue[stepIndex];
-  const stepNumber = stepIndex + 1;
+function runAdStep(queue, index) {
+  const totalAds = queue.length;
+  const durationSec = queue[index];
+  const durationMs = durationSec * 1000;
+  const start = Date.now();
 
-  if (DOM.adStepLabel) {
-    DOM.adStepLabel.textContent =
-      totalAds === 1
-        ? "Anúncio patrocinado (30 segundos)"
-        : `Anúncio ${stepNumber} de ${totalAds}`;
-  }
+  DOM.adStepLabel.textContent =
+    totalAds === 1 ? "Anúncio 1 de 1" : `Anúncio ${index + 1} de ${totalAds}`;
 
-  const startTime = Date.now();
-  const totalMs = durationSeconds * 1000;
+  const tick = () => {
+    const elapsed = Date.now() - start;
+    const remainingMs = Math.max(0, durationMs - elapsed);
+    const remainingSec = Math.ceil(remainingMs / 1000);
+    const pct = Math.min(100, (elapsed / durationMs) * 100);
 
-  const updateAdTick = () => {
-    const elapsedMs = Date.now() - startTime;
-    const remainingMs = Math.max(0, totalMs - elapsedMs);
-    const remainingSeconds = Math.ceil(remainingMs / 1000);
-    const progressPct = Math.min(100, (elapsedMs / totalMs) * 100);
-
-    if (DOM.adCountdownText) {
-      DOM.adCountdownText.textContent = `Liberando em ${remainingSeconds}s...`;
-    }
-    if (DOM.adProgressBar) {
-      DOM.adProgressBar.style.width = `${progressPct.toFixed(2)}%`;
-    }
+    DOM.adCountdownText.textContent = `${remainingSec}s`;
+    DOM.adProgressBar.style.width = `${pct.toFixed(2)}%`;
 
     if (remainingMs <= 0) {
       clearInterval(AppState.adTimerId);
       AppState.adTimerId = null;
 
-      if (stepIndex + 1 < totalAds) {
-        // Inicia automaticamente o segundo anúncio (5 segundos)
-        runAdStep(adQueue, stepIndex + 1);
+      if (index + 1 < totalAds) {
+        runAdStep(queue, index + 1);
       } else {
-        unlockFinalDownloadButton();
+        DOM.adStepLabel.textContent = "Verificação concluída";
+        DOM.adCountdownText.textContent = "Liberado";
+        DOM.adProgressBar.style.width = "100%";
+        DOM.adFinalDownloadBtn.disabled = false;
+        DOM.adFinalDownloadBtn.textContent = "Salvar Vídeo no Dispositivo";
+        show(DOM.adCloseBtn);
       }
     }
   };
 
-  updateAdTick();
-  AppState.adTimerId = setInterval(updateAdTick, 100);
-}
-
-function unlockFinalDownloadButton() {
-  if (DOM.adStepLabel) {
-    DOM.adStepLabel.textContent = "Arquivo verificado e pronto";
-  }
-  if (DOM.adCountdownText) {
-    DOM.adCountdownText.textContent = "Download liberado";
-  }
-  if (DOM.adProgressBar) {
-    DOM.adProgressBar.style.width = "100%";
-  }
-  if (DOM.adFinalDownloadBtn) {
-    DOM.adFinalDownloadBtn.disabled = false;
-    DOM.adFinalDownloadBtn.textContent = "Salvar Vídeo no Dispositivo";
-    showElement(DOM.adFinalDownloadBtn);
-  }
-  if (DOM.adCloseBtn) {
-    DOM.adCloseBtn.disabled = false;
-    showElement(DOM.adCloseBtn);
-  }
+  tick();
+  AppState.adTimerId = setInterval(tick, 100);
 }
 
 function closeAdModal() {
@@ -851,73 +621,45 @@ function closeAdModal() {
     clearInterval(AppState.adTimerId);
     AppState.adTimerId = null;
   }
-  if (DOM.adModal) hideElement(DOM.adModal);
+  hide(DOM.adModal);
 }
 
-function triggerDirectFileSave() {
+function saveRecordedFile() {
   if (!AppState.recordedBlob) return;
-
   const url = URL.createObjectURL(AppState.recordedBlob);
-  const anchor = document.createElement("a");
-  anchor.style.display = "none";
-  anchor.href = url;
-  anchor.download = AppState.recordedFilename;
-  document.body.appendChild(anchor);
-  anchor.click();
-
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = AppState.recordedFilename;
+  document.body.appendChild(a);
+  a.click();
   setTimeout(() => {
-    document.body.removeChild(anchor);
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   }, 1000);
 }
 
 // ============================================================================
-// REGISTRO DE EVENTOS E INICIALIZAÇÃO
+// INICIALIZAÇÃO
 // ============================================================================
 function bindEvents() {
-  if (DOM.loginForm) {
-    DOM.loginForm.addEventListener("submit", handleLoginSubmit);
-  }
-  if (DOM.logoutBtn) {
-    DOM.logoutBtn.addEventListener("click", handleLogout);
-  }
-  if (DOM.executeBtn) {
-    DOM.executeBtn.addEventListener("click", handleExecuteClick);
-  }
-  if (DOM.cancelBtn) {
-    DOM.cancelBtn.addEventListener("click", cancelRender);
-  }
-  if (DOM.reRenderBtn) {
-    DOM.reRenderBtn.addEventListener("click", handleReRenderClick);
-  }
-  if (DOM.downloadBtn) {
-    DOM.downloadBtn.addEventListener("click", handleDownloadClick);
-  }
+  DOM.loginForm.addEventListener("submit", handleLoginSubmit);
+  DOM.logoutBtn.addEventListener("click", handleLogout);
 
-  // Modal de Anúncios
-  if (DOM.adFinalDownloadBtn) {
-    DOM.adFinalDownloadBtn.addEventListener("click", () => {
-      triggerDirectFileSave();
-      closeAdModal();
-    });
-  }
-  if (DOM.adCloseBtn) {
-    DOM.adCloseBtn.addEventListener("click", closeAdModal);
-  }
+  DOM.executeBtn.addEventListener("click", handleExecute);
+  DOM.cancelBtn.addEventListener("click", cancelRender);
+  DOM.reRenderBtn.addEventListener("click", handleReRender);
+  DOM.downloadBtn.addEventListener("click", handleDownloadClick);
 
-  // Modal Plano Pro
-  if (DOM.upgradeBtn) {
-    DOM.upgradeBtn.addEventListener("click", openProModal);
-  }
-  if (DOM.proCloseBtn) {
-    DOM.proCloseBtn.addEventListener("click", closeProModal);
-  }
-  if (DOM.pixPayBtn) {
-    DOM.pixPayBtn.addEventListener("click", handlePixDirectPayment);
-  }
-  if (DOM.activateCodeBtn) {
-    DOM.activateCodeBtn.addEventListener("click", handleActivateProCode);
-  }
+  DOM.adFinalDownloadBtn.addEventListener("click", () => {
+    saveRecordedFile();
+    closeAdModal();
+  });
+  DOM.adCloseBtn.addEventListener("click", closeAdModal);
+
+  DOM.upgradeBtn.addEventListener("click", openProModal);
+  DOM.proCloseBtn.addEventListener("click", closeProModal);
+  DOM.pixPayBtn.addEventListener("click", handlePixPayClick);
+  DOM.activateCodeBtn.addEventListener("click", handleActivateCode);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
