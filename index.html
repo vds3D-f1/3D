@@ -8,276 +8,218 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <!-- Three.js CDN Oficial (Build Global compatível com GitHub Pages e file://) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
-  <script src="ai-director.js" defer></script>
-  <script src="video-engine.js" defer></script>
-  <script src="audio-export.js" defer></script>
-  <script src="app.js" defer></script>
 </head>
 <body>
 
   <!-- TELA DE LOGIN OBRIGATÓRIA -->
-  <section id="loginView" class="login-view" aria-label="Autenticação no Studio">
+  <main id="login-screen" class="login-screen">
     <div class="login-card">
-      <div class="login-brand">
-        <svg class="brand-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="2" y="3" width="20" height="18" rx="2"></rect>
-          <path d="M10 9l5 3-5 3V9z"></path>
-        </svg>
-        <div>
-          <h1>Entrar no Studio</h1>
-          <p class="login-subtitle">Ambiente de renderização procedural 1080x1920 @ 60fps</p>
+      <div class="login-header">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8AB4F8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+            <polygon points="10 8 15 10 10 12 10 8" fill="#8AB4F8"></polygon>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
         </div>
+        <h1>Entrar no Studio</h1>
       </div>
+      <p class="login-subtitle">Ambiente de renderização procedural 1080x1920 @ 60fps</p>
 
-      <form id="loginForm" class="login-form" novalidate>
-        <div class="field-group">
-          <label for="loginEmail">E-mail</label>
-          <input type="email" id="loginEmail" name="email" placeholder="nome@dominio.com" autocomplete="email" required>
+      <form id="login-form" class="login-form" novalidate>
+        <div class="form-group">
+          <label for="login-email">E-mail</label>
+          <input type="email" id="login-email" name="email" placeholder="nome@dominio.com" autocomplete="email" required>
         </div>
-
-        <div class="field-group">
-          <label for="loginPassword">Senha</label>
-          <input type="password" id="loginPassword" name="password" placeholder="Mínimo de 6 caracteres" autocomplete="current-password" required>
+        <div class="form-group">
+          <label for="login-password">Senha</label>
+          <input type="password" id="login-password" name="password" placeholder="Mínimo de 6 caracteres" autocomplete="current-password" required>
         </div>
-
-        <p id="loginError" class="form-error" role="alert" hidden></p>
-
-        <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-full">Continuar</button>
+        <p id="login-error" class="form-error hidden" role="alert"></p>
+        <button type="submit" id="login-submit-btn" class="btn btn-primary btn-full">Continuar</button>
       </form>
 
-      <div class="login-footer-note">
-        <span>Sessão local persistente (estrutura compatível com Firebase Auth).</span>
-      </div>
+      <p class="login-footnote">Sessão local persistente (estrutura compatível com Firebase Auth).</p>
     </div>
-  </section>
+  </main>
 
   <!-- WORKSPACE DO ESTÚDIO -->
-  <div id="studioWorkspace" class="studio-workspace" hidden>
-
-    <!-- CABEÇALHO SUPERIOR -->
-    <header class="studio-header">
-      <div class="header-left">
-        <div class="header-logo">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="2" width="18" height="20" rx="2"></rect>
-            <polygon points="10 8 16 12 10 16 10 8"></polygon>
+  <div id="studio-workspace" class="studio-workspace hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-row">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8AB4F8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
           </svg>
-          <span class="logo-title">Studio Render</span>
-          <span class="badge-spec">9:16 • 60 FPS</span>
+          <span class="brand-title">Studio Render</span>
+          <span class="spec-badge">9:16 • 1080x1920 • 60FPS</span>
         </div>
       </div>
 
-      <div class="header-right">
-        <div id="quotaBadge" class="quota-pill" title="Limite diário renovado à meia-noite">
-          <span class="quota-dot"></span>
-          <span id="quotaText">Cota diária: 3/3 restantes</span>
+      <div class="topbar-right">
+        <div class="quota-box">
+          <span id="quota-indicator">Cota diária: 3/3 restantes</span>
+          <span id="quota-reset-timer" class="quota-timer hidden"></span>
         </div>
-
-        <button type="button" id="upgradeBtn" class="btn btn-subtle-accent btn-sm">Fazer Upgrade</button>
-
-        <div class="user-menu">
-          <span id="userEmailLabel" class="user-email"></span>
-          <button type="button" id="logoutBtn" class="btn btn-ghost btn-sm">Sair</button>
+        <span id="pro-badge" class="pro-badge hidden">PRO ATIVO</span>
+        <button type="button" id="upgrade-btn" class="btn btn-outline btn-sm">Fazer Upgrade</button>
+        <div class="user-controls">
+          <span id="user-email-display" class="user-email"></span>
+          <button type="button" id="logout-btn" class="btn btn-ghost btn-sm">Sair</button>
         </div>
       </div>
     </header>
 
-    <!-- CORPO DO ESTÚDIO -->
-    <main class="studio-main">
-
-      <!-- BARRA LATERAL ESQUERDA: CONFIGURAÇÃO E ROTEIRO -->
-      <aside class="studio-sidebar">
-        <section class="panel-section">
-          <div class="panel-header">
-            <h2>Parâmetros do Projeto</h2>
+    <div class="workspace-body">
+      <!-- BARRA LATERAL ESQUERDA: PARÂMETROS E ROTEIRO -->
+      <aside class="sidebar-panel">
+        <div class="panel-section">
+          <div class="section-header">
+            <h2>Configuração de Entrada</h2>
             <span class="mono-tag">30.0s</span>
           </div>
 
-          <div class="field-group">
-            <label for="topicInput">Tema ou Ideia Central</label>
-            <textarea id="topicInput" rows="3" placeholder="Ex: Por que o oceano profundo é mais misterioso que o espaço"></textarea>
+          <div class="form-group">
+            <label for="topic-input">Tema ou Ideia do Vídeo</label>
+            <textarea id="topic-input" rows="3" placeholder="Ex: Por que o oceano profundo é mais misterioso que o espaço"></textarea>
           </div>
 
-          <div class="field-group">
-            <label for="visualModeSelect">Modo Visual</label>
-            <select id="visualModeSelect">
-              <option value="3d">3D Cinematográfico (WebGL)</option>
+          <div class="form-group">
+            <label for="visual-mode-select">Modo Visual</label>
+            <select id="visual-mode-select">
+              <option value="3d">3D Cinematográfico</option>
               <option value="2d">2D Paralaxe Profissional</option>
-              <option value="kinetic">Tipografia Dinâmica</option>
+              <option value="typography">Tipografia Dinâmica</option>
             </select>
           </div>
 
-          <div class="action-stack">
-            <button type="button" id="runBtn" class="btn btn-primary btn-full">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <polygon points="6 4 20 12 6 20 6 4"></polygon>
-              </svg>
-              <span>Executar</span>
-            </button>
-            <button type="button" id="previewScriptBtn" class="btn btn-secondary btn-full">Analisar e Editar Roteiro</button>
+          <div class="controls-actions">
+            <button type="button" id="execute-btn" class="btn btn-primary btn-grow">Executar</button>
+            <button type="button" id="cancel-btn" class="btn btn-secondary hidden">Cancelar</button>
           </div>
+        </div>
 
-          <div id="quotaBlockedNotice" class="quota-blocked-box" hidden>
-            <strong>Limite diário atingido (0/3).</strong>
-            <p>Renovação automática em <span id="quotaResetTimer" class="mono-text">--:--:--</span> ou faça upgrade para renderizações ilimitadas.</p>
+        <!-- PROGRESSO DA RENDERIZAÇÃO -->
+        <div class="panel-section">
+          <div class="status-line">
+            <span class="status-label">Status</span>
+            <span id="status-badge" class="status-pill">Pronto</span>
           </div>
-        </section>
+          <div class="progress-bar-track">
+            <div id="render-progress-bar" class="progress-bar-fill" style="width: 0%;"></div>
+          </div>
+          <div class="status-meta">
+            <span id="current-scene-label">Cena: -- / 5</span>
+            <span id="render-progress-text" class="mono-tag">00.0s / 30.0s</span>
+          </div>
+        </div>
 
-        <!-- ROTEIRO ESTRUTURADO CENA A CENA -->
-        <section class="panel-section script-section">
-          <div class="panel-header">
-            <h2>Roteiro em 5 Cenas</h2>
-            <span id="detectedCategoryBadge" class="category-chip">Aguardando tema</span>
+        <!-- ROTEIRO EDITÁVEL -->
+        <div class="panel-section script-panel">
+          <div class="section-header">
+            <h2>Roteiro (5 Cenas x 6s)</h2>
+            <button type="button" id="re-render-btn" class="btn btn-ghost btn-xs hidden">Re-renderizar</button>
           </div>
-          <div id="scriptList" class="script-list">
-            <div class="empty-script-state">
-              Digite um tema e clique em <strong>Executar</strong> para gerar o roteiro sincronizado de 30 segundos ou pré-visualize antes de renderizar.
-            </div>
+          <div id="script-container" class="script-container">
+            <p class="empty-hint">Insira um tema e clique em Executar para gerar o roteiro procedural e iniciar a renderização.</p>
           </div>
-        </section>
+        </div>
 
-        <!-- ÁREA DISCRETA DE MONETIZAÇÃO NA BARRA LATERAL -->
-        <section class="panel-section sidebar-ad-section">
-          <div class="ad-slot-header">Publicidade</div>
+        <!-- ÁREA DISCRETA DE ANÚNCIO NA BARRA LATERAL -->
+        <div class="sidebar-ad-slot">
+          <span class="ad-slot-label">Patrocinado</span>
           <div class="ad-container-box ad-sidebar-box">
             <!-- COLE AQUI O SCRIPT DE ANÚNCIO ADSTERRA / MONETAG (BANNER 300x250 OU NATIVE) -->
-            <div class="ad-placeholder-inner">
-              <span>Espaço reservado 300x250 / Native</span>
-              <small>Adsterra / Monetag</small>
-            </div>
+            <div class="ad-placeholder-text">Espaço Reservado (300x250 / Native)</div>
           </div>
-        </section>
+        </div>
       </aside>
 
-      <!-- ÁREA CENTRAL: VIEWPORT 9:16 E CONTROLE DE RENDERIZAÇÃO -->
-      <section class="studio-stage">
+      <!-- ÁREA CENTRAL: PREVIEW FULL HD 9:16 -->
+      <section class="preview-stage">
         <div class="stage-toolbar">
-          <div class="telemetry-group">
-            <span class="telemetry-item">Resolução: <strong class="mono-text">1080x1920</strong></span>
-            <span class="telemetry-item">Taxa: <strong class="mono-text">60 FPS / 8 Mbps</strong></span>
-            <span class="telemetry-item">Status: <strong id="engineStatusText">Pronto</strong></span>
-          </div>
-          <div class="stage-actions">
-            <button type="button" id="downloadBtn" class="btn btn-primary" disabled>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              <span>Baixar Vídeo HD</span>
-            </button>
-          </div>
+          <span class="stage-title">Saída de Renderização (9:16 Vertical)</span>
+          <span id="resolution-label" class="mono-tag">1080 × 1920 • 8 Mbps</span>
         </div>
 
-        <div class="canvas-viewport-wrapper">
-          <div class="canvas-frame">
-            <canvas id="studioCanvas" width="1080" height="1920"></canvas>
-          </div>
+        <div class="canvas-wrapper">
+          <canvas id="preview-canvas" width="1080" height="1920"></canvas>
         </div>
 
-        <div class="render-progress-bar-container">
-          <div class="progress-meta">
-            <span id="renderPhaseLabel">Aguardando execução</span>
-            <span id="renderTimeLabel" class="mono-text">00.0s / 30.0s (0%)</span>
-          </div>
-          <div class="progress-track">
-            <div id="renderProgressFill" class="progress-fill" style="width: 0%;"></div>
-          </div>
+        <div class="stage-footer">
+          <span id="download-info" class="download-info">Aguardando renderização para exportação</span>
+          <button type="button" id="download-btn" class="btn btn-primary" disabled>Baixar Vídeo HD</button>
         </div>
       </section>
-
-    </main>
+    </div>
   </div>
 
-  <!-- MODAL DE MONETIZAÇÃO NO DOWNLOAD (ANÚNCIOS 30s E 5s) -->
-  <div id="downloadAdModal" class="modal-backdrop" hidden aria-modal="true" role="dialog" aria-labelledby="downloadModalTitle">
-    <div class="modal-card modal-ad-card">
+  <!-- MODAL DE MONETIZAÇÃO NO DOWNLOAD (30s / 5s) -->
+  <div id="ad-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ad-modal-title">
+    <div class="modal-card modal-ad">
       <div class="modal-header">
-        <div>
-          <h3 id="downloadModalTitle">Preparando arquivo para download...</h3>
-          <p id="adSequenceSubtitle" class="modal-subtitle">Aguarde a exibição do patrocinador para liberar o arquivo Full HD.</p>
-        </div>
-        <span id="adStepBadge" class="ad-step-badge">Anúncio 1 de 1</span>
+        <h2 id="ad-modal-title">Preparando arquivo para download...</h2>
+        <button type="button" id="ad-close-btn" class="btn btn-ghost btn-xs hidden">Fechar</button>
       </div>
 
-      <div class="modal-body">
-        <div class="ad-container-box ad-modal-box">
-          <!-- COLE AQUI O SCRIPT DE ANÚNCIO ADSTERRA / MONETAG (BANNER 300x250 OU NATIVE) -->
-          <div class="ad-placeholder-inner">
-            <span>Bloco de Anúncio Patrocinado (300x250 / Native)</span>
-            <small>Adsterra / Monetag — Inserir script no HTML</small>
-          </div>
+      <div class="ad-progress-section">
+        <div class="ad-status-row">
+          <span id="ad-step-label">Anúncio 1 de 1</span>
+          <span id="ad-countdown-text" class="mono-tag">30s</span>
         </div>
+        <div class="progress-bar-track">
+          <div id="ad-progress-bar" class="progress-bar-fill" style="width: 0%;"></div>
+        </div>
+      </div>
 
-        <div class="ad-countdown-panel">
-          <div class="ad-countdown-row">
-            <span id="adStatusText">Verificando disponibilidade do arquivo...</span>
-            <span id="adTimerValue" class="mono-text ad-timer">30s</span>
-          </div>
-          <div class="progress-track">
-            <div id="adProgressFill" class="progress-fill" style="width: 0%;"></div>
-          </div>
-        </div>
+      <div class="ad-container-box ad-modal-box">
+        <!-- COLE AQUI O SCRIPT DE ANÚNCIO ADSTERRA / MONETAG (BANNER 300x250 OU NATIVE) -->
+        <div class="ad-placeholder-text">Espaço de Anúncio (300x250 / Native)</div>
       </div>
 
       <div class="modal-footer">
-        <button type="button" id="closeAdModalBtn" class="btn btn-ghost">Cancelar</button>
-        <button type="button" id="finalSaveVideoBtn" class="btn btn-primary" disabled>Salvar Vídeo no Dispositivo</button>
+        <button type="button" id="ad-final-download-btn" class="btn btn-primary btn-full" disabled>Aguarde a contagem...</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL DO PLANO PRO (PIX DIRETO NA HORA) -->
-  <div id="proModal" class="modal-backdrop" hidden aria-modal="true" role="dialog" aria-labelledby="proModalTitle">
-    <div class="modal-card modal-pro-card">
+  <div id="pro-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pro-modal-title">
+    <div class="modal-card modal-pro">
       <div class="modal-header">
-        <div>
-          <h3 id="proModalTitle">Plano Pro Studio</h3>
-          <p class="modal-subtitle">Desbloqueio completo de recursos e exportação direta sem fila de anúncios.</p>
-        </div>
-        <button type="button" id="closeProModalBtn" class="btn btn-ghost btn-sm" aria-label="Fechar">Fechar</button>
+        <h2 id="pro-modal-title">Plano Pro — Liberação Imediata</h2>
+        <button type="button" id="pro-close-btn" class="btn btn-ghost btn-xs">Fechar</button>
       </div>
 
-      <div class="modal-body">
-        <ul class="pro-benefits-list">
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-            <span>Geração ilimitada de vídeos por dia (sem trava de 3/dia)</span>
-          </li>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-            <span>Download imediato em 1080x1920 @ 60fps sem espera de anúncios</span>
-          </li>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-            <span>Exportação máxima a 8 Mbps com áudio estéreo sintetizado</span>
-          </li>
-        </ul>
+      <p class="modal-desc">Remova limites diários e baixe seus vídeos diretamente sem fila de anúncios.</p>
 
-        <div class="pix-action-box">
-          <button type="button" id="payPixBtn" class="btn btn-primary btn-full">Pagar via Pix (Liberação Imediata)</button>
-          <p id="pixStatusNote" class="pix-note">O pagamento é direcionado instantaneamente via Pix configurado pelo administrador.</p>
+      <ul class="pro-benefits">
+        <li>Geração ilimitada de vídeos 1080x1920 a 60 FPS</li>
+        <li>Download imediato sem espera de anúncios de 30s ou 5s</li>
+        <li>Exportação em taxa máxima de bits (8 Mbps)</li>
+        <li>Ativação instantânea neste navegador</li>
+      </ul>
+
+      <button type="button" id="pix-pay-btn" class="btn btn-primary btn-full">Pagar via Pix (Liberação Imediata)</button>
+
+      <div class="activation-box">
+        <label for="activation-code-input">Já realizou o Pix? Insira seu código de ativação:</label>
+        <div class="activation-row">
+          <input type="text" id="activation-code-input" placeholder="Ex: STUDIO-PRO-2026">
+          <button type="button" id="activate-code-btn" class="btn btn-secondary">Ativar</button>
         </div>
-
-        <div class="divider-line">
-          <span>Já realizou o pagamento?</span>
-        </div>
-
-        <form id="activationForm" class="activation-form">
-          <div class="field-group">
-            <label for="proActivationCode">Código de Ativação Pro</label>
-            <div class="input-inline">
-              <input type="text" id="proActivationCode" placeholder="Digite o código recebido" autocomplete="off" required>
-              <button type="submit" class="btn btn-secondary">Ativar</button>
-            </div>
-          </div>
-          <p id="activationFeedback" class="form-feedback" hidden></p>
-        </form>
+        <p id="activation-feedback" class="activation-feedback hidden"></p>
       </div>
     </div>
   </div>
 
+  <script src="ai-director.js"></script>
+  <script src="video-engine.js"></script>
+  <script src="audio-export.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
