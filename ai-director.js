@@ -1,390 +1,250 @@
+/**
+ * ai-director.js — Motor Semântico e Diretor Procedural de Roteiros (Zero API)
+ * Analisa o tema digitado, identifica categoria/tom e gera 5 cenas de 6 segundos
+ * (30s totais) com câmera, paleta de cores, transições, SFX e legendas sincronizadas.
+ */
 (function (global) {
-  'use strict';
+  "use strict";
 
-  /**
-   * Motor Interno de Direção Semântica e Geração Procedural de Roteiros (Zero API)
-   * Analisa o tema, identifica categoria/tom e estrutura 5 cenas exatas de 6 segundos (total 30s).
-   */
-
-  const CATEGORIES = {
+  const PROFILES = {
     suspense: {
-      label: 'Suspense e Mistério',
-      bpm: 84,
+      category: "Suspense / Mistério",
+      tone: "Sombrio Abissal",
       keywords: [
-        'misterio', 'misterioso', 'oculto', 'segredo', 'sombra', 'desaparec', 'oceano',
-        'profundo', 'abismo', 'espaco', 'escuro', 'noite', 'inexplicavel', 'medo',
-        'enigma', 'silencio', 'bunker', 'subterraneo', 'teoria', 'desconhecido', 'fantasma',
-        'anomalia', 'sinal', 'perdido', 'crime', 'estranho', 'assustador'
+        "oceano", "abismo", "profundo", "misterio", "misterioso", "escuro", "medo",
+        "oculto", "desconhecido", "sombra", "desapareceu", "noite", "segredo", "silencio",
+        "profundidade", "monstro", "terror", "enigma", "estranho", "buraco negro"
       ],
       palette: {
-        bgPrimary: '#080B10',
-        bgSecondary: '#111824',
-        accent: '#68A3E8',
-        accentSoft: 'rgba(104, 163, 232, 0.22)',
-        text: '#EDF2F7',
-        particle: '#8AB4F8'
+        bgPrimary: "#060911",
+        bgSecondary: "#0F1B2E",
+        accent: "#5C9CE6",
+        particle: "#8AB4F8",
+        text: "#F1F3F4"
       },
-      cameras: ['dolly-in', 'orbit-slow', 'tilt-up', 'pan-right', 'zoom-pulse'],
-      transitions: ['crossfade', 'glitch-cut', 'crossfade', 'flash-cut', 'crossfade'],
-      sfx: ['impact', 'riser', 'whoosh', 'impact', 'pulse']
+      musicStyle: "drone",
+      sfxSequence: ["impact", "whoosh", "pulse", "whoosh", "impact"],
+      transitions: ["fadeDark", "zoomCut", "glitchSlide", "fadeDark", "zoomOut"]
     },
     tecnologia: {
-      label: 'Tecnologia e Futuro',
-      bpm: 112,
+      category: "Tecnologia / Ciência",
+      tone: "Cibernético Limpo",
       keywords: [
-        'ia', 'inteligencia', 'artificial', 'tecnologia', 'algoritmo', 'codigo', 'robo',
-        'computador', 'quantico', 'chip', 'dados', 'rede', 'futuro', 'software', 'app',
-        'digital', 'neural', 'sistema', 'automacao', 'servidor', 'internet', 'cibernetico',
-        'hardware', 'processador', 'engenharia', 'inovacao', 'cripto', 'blockchain'
+        "ia", "inteligencia", "artificial", "futuro", "robo", "codigo", "computador",
+        "algoritmo", "espaco", "universo", "planeta", "quantum", "quantico", "chip",
+        "sistema", "dados", "rede", "digital", "nave", "tecnologia", "engenharia"
       ],
       palette: {
-        bgPrimary: '#0B0F14',
-        bgSecondary: '#131B26',
-        accent: '#8AB4F8',
-        accentSoft: 'rgba(138, 180, 248, 0.22)',
-        text: '#F1F5F9',
-        particle: '#A5C8FF'
+        bgPrimary: "#090E16",
+        bgSecondary: "#132238",
+        accent: "#8AB4F8",
+        particle: "#64D2FF",
+        text: "#E8EAED"
       },
-      cameras: ['orbit-slow', 'dolly-in', 'pan-right', 'zoom-pulse', 'tilt-up'],
-      transitions: ['glitch-cut', 'wipe-vertical', 'flash-cut', 'crossfade', 'wipe-vertical'],
-      sfx: ['pulse', 'whoosh', 'chime', 'whoosh', 'impact']
-    },
-    curiosidade: {
-      label: 'Curiosidade e Ciência',
-      bpm: 102,
-      keywords: [
-        'porque', 'por que', 'como', 'fato', 'ciencia', 'universo', 'planeta', 'corpo',
-        'cerebro', 'historia', 'mundo', 'animal', 'natureza', 'tempo', 'gravidade',
-        'estrela', 'terra', 'agua', 'raro', 'incrivel', 'descobri', 'verdade', 'mito',
-        'biologia', 'fisica', 'quimica', 'recorde', 'maior', 'menor'
-      ],
-      palette: {
-        bgPrimary: '#0E1116',
-        bgSecondary: '#18202B',
-        accent: '#78C2AD',
-        accentSoft: 'rgba(120, 194, 173, 0.22)',
-        text: '#F0F4F8',
-        particle: '#9ED8C8'
-      },
-      cameras: ['pan-right', 'dolly-in', 'orbit-slow', 'tilt-up', 'zoom-pulse'],
-      transitions: ['crossfade', 'wipe-vertical', 'crossfade', 'flash-cut', 'crossfade'],
-      sfx: ['chime', 'whoosh', 'pulse', 'whoosh', 'impact']
-    },
-    motivacional: {
-      label: 'Motivacional e Foco',
-      bpm: 96,
-      keywords: [
-        'sucesso', 'disciplina', 'foco', 'habito', 'mentalidade', 'vencer', 'meta',
-        'objetivo', 'rotina', 'acordar', 'treino', 'superacao', 'vida', 'mudar',
-        'evolucao', 'forca', 'consistencia', 'proposito', 'coragem', 'lideranca',
-        'produtividade', 'trabalho', 'conquista', 'persistencia', 'sonho'
-      ],
-      palette: {
-        bgPrimary: '#11100E',
-        bgSecondary: '#1F1C18',
-        accent: '#E2B66D',
-        accentSoft: 'rgba(226, 182, 109, 0.22)',
-        text: '#F7F4EF',
-        particle: '#ECCB92'
-      },
-      cameras: ['tilt-up', 'dolly-in', 'pan-right', 'zoom-pulse', 'orbit-slow'],
-      transitions: ['crossfade', 'flash-cut', 'crossfade', 'wipe-vertical', 'crossfade'],
-      sfx: ['impact', 'riser', 'whoosh', 'impact', 'chime']
+      musicStyle: "tech",
+      sfxSequence: ["whoosh", "pulse", "whoosh", "impact", "pulse"],
+      transitions: ["scanWipe", "zoomCut", "slideLeft", "scanWipe", "fadeDark"]
     },
     financas: {
-      label: 'Finanças e Negócios',
-      bpm: 106,
+      category: "Finanças / Negócios",
+      tone: "Executivo Preciso",
       keywords: [
-        'dinheiro', 'investir', 'investimento', 'renda', 'juros', 'mercado', 'empresa',
-        'negocio', 'lucro', 'vendas', 'pix', 'banco', 'riqueza', 'patrimonio', 'acao',
-        'acoes', 'economia', 'inflacao', 'imposto', 'empreender', 'capital', 'preco',
-        'cliente', 'escala', 'faturamento', 'caixa', 'divida', 'salario'
+        "dinheiro", "rico", "riqueza", "investir", "investimento", "negocio", "empresa",
+        "lucro", "mercado", "pix", "banco", "renda", "milhao", "economia", "vendas",
+        "empreender", "capital", "patrimonio", "juros", "estrategia", "carreira"
       ],
       palette: {
-        bgPrimary: '#0A100D',
-        bgSecondary: '#13201A',
-        accent: '#81C995',
-        accentSoft: 'rgba(129, 197, 149, 0.22)',
-        text: '#EFF5F1',
-        particle: '#A6DBB4'
+        bgPrimary: "#0B1110",
+        bgSecondary: "#142621",
+        accent: "#81C995",
+        particle: "#A8DAB5",
+        text: "#F1F3F4"
       },
-      cameras: ['dolly-in', 'pan-right', 'zoom-pulse', 'orbit-slow', 'tilt-up'],
-      transitions: ['wipe-vertical', 'crossfade', 'flash-cut', 'wipe-vertical', 'crossfade'],
-      sfx: ['chime', 'pulse', 'whoosh', 'impact', 'chime']
+      musicStyle: "corporate",
+      sfxSequence: ["impact", "pulse", "whoosh", "pulse", "impact"],
+      transitions: ["slideUp", "zoomCut", "slideLeft", "fadeDark", "zoomOut"]
+    },
+    motivacional: {
+      category: "Motivacional / Mentalidade",
+      tone: "Cinematográfico Elevado",
+      keywords: [
+        "foco", "disciplina", "sucesso", "vencer", "mente", "habito", "tempo",
+        "superar", "forca", "coragem", "objetivo", "sonho", "rotina", "evolucao",
+        "produtividade", "consistencia", "meta", "atitude", "mudanca", "vida"
+      ],
+      palette: {
+        bgPrimary: "#12100E",
+        bgSecondary: "#261F18",
+        accent: "#F6AD55",
+        particle: "#FBD38D",
+        text: "#F7FAFC"
+      },
+      musicStyle: "uplift",
+      sfxSequence: ["impact", "whoosh", "impact", "whoosh", "impact"],
+      transitions: ["zoomCut", "slideUp", "fadeDark", "zoomCut", "zoomOut"]
+    },
+    curiosidade: {
+      category: "Curiosidade / Ciência Geral",
+      tone: "Documentário Moderno",
+      keywords: [
+        "porque", "por que", "como", "fato", "curiosidade", "incrivel", "cerebro",
+        "humano", "historia", "terra", "natureza", "animal", "agua", "tempo",
+        "verdade", "mito", "descoberta", "planeta", "mundo", "ciencia"
+      ],
+      palette: {
+        bgPrimary: "#0D1017",
+        bgSecondary: "#1A2233",
+        accent: "#8AB4F8",
+        particle: "#C58AF9",
+        text: "#E8EAED"
+      },
+      musicStyle: "ambient",
+      sfxSequence: ["whoosh", "pulse", "whoosh", "pulse", "impact"],
+      transitions: ["slideLeft", "zoomCut", "fadeDark", "slideUp", "zoomOut"]
     }
   };
 
-  function normalizeText(str) {
-    return (str || '')
+  const CAMERA_MOVES = [
+    "Push-In Lento",
+    "Órbita Lateral",
+    "Panorâmica Ascendente",
+    "Zoom Dramático",
+    "Recuo Cinematográfico"
+  ];
+
+  function normalizeText(text) {
+    return (text || "")
       .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim();
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
   }
 
-  function extractCoreSubject(rawTopic) {
-    let clean = (rawTopic || '').trim().replace(/[?!.]+$/g, '');
-    clean = clean.replace(/^(por que|porque|como|o que e|o segredo de|a verdade sobre|entenda)\s+/i, '');
-    if (clean.length < 4) {
-      return rawTopic.trim() || 'este fenômeno';
-    }
-    return clean.charAt(0).toLowerCase() + clean.slice(1);
-  }
+  function detectCategory(topic) {
+    const clean = normalizeText(topic);
+    let bestKey = "curiosidade";
+    let bestScore = 0;
 
-  function detectCategory(rawTopic) {
-    const normalized = normalizeText(rawTopic);
-    const scores = {
-      suspense: 0,
-      tecnologia: 0,
-      curiosidade: 0,
-      motivacional: 0,
-      financas: 0
-    };
-
-    Object.keys(CATEGORIES).forEach((catKey) => {
-      CATEGORIES[catKey].keywords.forEach((kw) => {
-        if (normalized.includes(kw)) {
-          scores[catKey] += kw.length > 5 ? 2 : 1;
-        }
+    Object.keys(PROFILES).forEach((key) => {
+      const profile = PROFILES[key];
+      let score = 0;
+      profile.keywords.forEach((kw) => {
+        if (clean.includes(kw)) score += 1;
       });
-    });
-
-    let bestCategory = 'curiosidade';
-    let bestScore = -1;
-
-    Object.keys(scores).forEach((catKey) => {
-      if (scores[catKey] > bestScore) {
-        bestScore = scores[catKey];
-        bestCategory = catKey;
+      if (score > bestScore) {
+        bestScore = score;
+        bestKey = key;
       }
     });
 
-    if (bestScore === 0) {
-      bestCategory = 'curiosidade';
-    }
-
-    return bestCategory;
+    return { key: bestKey, profile: PROFILES[bestKey] };
   }
 
-  function buildTemplatesByCategory(categoryKey, topic, subject) {
-    const cleanTopic = topic.trim().replace(/[?!.]+$/g, '');
+  function extractSubject(topic) {
+    const trimmed = (topic || "").trim().replace(/\s+/g, " ");
+    if (!trimmed) return "esse fenômeno pouco compreendido";
+    const withoutQuestion = trimmed
+      .replace(/^(por que|porque|como|o que e|qual e)\s+/i, "")
+      .replace(/[?!.]+$/, "");
+    return withoutQuestion.length > 4 ? withoutQuestion : trimmed;
+  }
 
-    const bank = {
+  function buildWordTimings(text, sceneDurationMs) {
+    const words = (text || "").trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return [];
+    const usableMs = sceneDurationMs * 0.9;
+    const startOffset = sceneDurationMs * 0.05;
+    const perWord = usableMs / words.length;
+
+    return words.map((word, index) => ({
+      word,
+      startMs: startOffset + index * perWord,
+      endMs: startOffset + (index + 1) * perWord
+    }));
+  }
+
+  function buildNarrations(topic, categoryKey) {
+    const subject = extractSubject(topic);
+    const shortTopic = topic.trim().replace(/[?!.]+$/, "");
+
+    const templates = {
       suspense: [
-        {
-          title: 'Gancho de Tensão',
-          narration: `Pouca gente percebe o que realmente está oculto quando analisamos ${subject}.`
-        },
-        {
-          title: 'Escala do Desconhecido',
-          narration: `Os registros oficiais revelam apenas uma fração mínima desse ambiente extremo.`
-        },
-        {
-          title: 'O Ponto Crítico',
-          narration: `Em condições reais, cada detalhe altera completamente nossa percepção de risco.`
-        },
-        {
-          title: 'A Evidência Central',
-          narration: `É exatamente nesse limite que os sensores comuns deixam de responder.`
-        },
-        {
-          title: 'Conclusão Aberta',
-          narration: `Compreender ${subject} mostra quanto ainda não foi totalmente explorado.`
-        }
+        `Poucos percebem o que realmente existe por trás de ${subject}.`,
+        `Quando analisamos os dados mais profundos, a escala disso muda completamente.`,
+        `Menos de cinco por cento desse território já foi observado com clareza.`,
+        `A pressão extrema e a ausência total de luz escondem padrões que desafiam a lógica.`,
+        `E o mais inquietante é saber que ainda estamos apenas na superfície.`
       ],
       tecnologia: [
-        {
-          title: 'Abertura Direta',
-          narration: `A arquitetura por trás de ${subject} mudou a velocidade da engenharia moderna.`
-        },
-        {
-          title: 'Processamento em Camadas',
-          narration: `Cada ciclo executa milhares de verificações em frações de milissegundos.`
-        },
-        {
-          title: 'Eficiência Estrutural',
-          narration: `O grande salto acontece quando o sistema elimina gargalos e opera em paralelo.`
-        },
-        {
-          title: 'Impacto Prático',
-          narration: `Isso transforma tarefas complexas em fluxos contínuos de alta precisão.`
-        },
-        {
-          title: 'Síntese Técnica',
-          narration: `Dominar os fundamentos de ${subject} define quem constrói o próximo padrão.`
-        }
-      ],
-      curiosidade: [
-        {
-          title: 'Pergunta de Retenção',
-          narration: `Você já parou para pensar por que ${cleanTopic} funciona exatamente assim?`
-        },
-        {
-          title: 'Contexto Factual',
-          narration: `A explicação envolve forças invisíveis que atuam em escalas difíceis de imaginar.`
-        },
-        {
-          title: 'Comparação Direta',
-          narration: `Quando colocamos os números lado a lado, o contraste surpreende imediatamente.`
-        },
-        {
-          title: 'Mecanismo Oculto',
-          narration: `Esse equilíbrio preciso sustenta o fenômeno do início ao fim sem interrupções.`
-        },
-        {
-          title: 'Fechamento Memorável',
-          narration: `Agora fica claro por que ${subject} continua intrigando pesquisadores no mundo todo.`
-        }
-      ],
-      motivacional: [
-        {
-          title: 'Quebra de Padrão',
-          narration: `A diferença entre intenção e resultado real começa na construção de ${subject}.`
-        },
-        {
-          title: 'Pressão do Processo',
-          narration: `Ninguém sustenta resultados sólidos sem atravessar os dias em que nada parece avançar.`
-        },
-        {
-          title: 'Ajuste de Rota',
-          narration: `Disciplina é executar o plano mesmo quando a motivação inicial desaparece.`
-        },
-        {
-          title: 'Efeito Composto',
-          narration: `Pequenas entregas diárias acumulam uma vantagem impossível de ignorar ao longo do tempo.`
-        },
-        {
-          title: 'Chamada de Ação',
-          narration: `Transforme ${subject} em método hoje e deixe a consistência responder por você.`
-        }
+        `Entenda em trinta segundos a engenharia por trás de ${subject}.`,
+        `Cada camada desse sistema opera em sincronia milimétrica em tempo real.`,
+        `O que antes exigia anos de cálculo hoje acontece em frações de segundo.`,
+        `Essa arquitetura redefine limites de escala, velocidade e precisão.`,
+        `Dominar como ${shortTopic} funciona é enxergar o próximo ciclo tecnológico.`
       ],
       financas: [
-        {
-          title: 'Alerta Financeiro',
-          narration: `A maioria perde margem todos os meses por ignorar a lógica de ${subject}.`
-        },
-        {
-          title: 'Fluxo de Capital',
-          narration: `Dinheiro parado sem estratégia perde poder de compra silenciosamente a cada ciclo.`
-        },
-        {
-          title: 'Alavanca de Crescimento',
-          narration: `Quando você mede custo, retorno e tempo juntos, cada decisão fica previsível.`
-        },
-        {
-          title: 'Escala Inteligente',
-          narration: `É a consistência na alocação que separa renda pontual de patrimônio duradouro.`
-        },
-        {
-          title: 'Diretriz Final',
-          narration: `Trate ${subject} com método numérico e proteja o crescimento do seu caixa.`
-        }
+        `A maioria ignora o fator decisivo quando o assunto é ${subject}.`,
+        `Não se trata apenas de volume, mas de consistência e leitura de risco.`,
+        `Pequenos ajustes na estratégia mudam drasticamente o resultado composto.`,
+        `Quem entende a estrutura por trás dos números antecipa movimentos do mercado.`,
+        `A diferença entre estagnar e escalar está na execução diária.`
+      ],
+      motivacional: [
+        `Tudo muda no instante em que você leva a sério ${subject}.`,
+        `Resultados sólidos raramente nascem de picos de entusiasmo passageiro.`,
+        `Eles são construídos na disciplina silenciosa quando ninguém está olhando.`,
+        `Cada decisão repetida hoje molda o padrão do seu próximo nível.`,
+        `Comece agora com o que você tem e sustente o ritmo até o fim.`
+      ],
+      curiosidade: [
+        `Você já parou para pensar sobre ${shortTopic}?`,
+        `A explicação real envolve detalhes que quase ninguém observa no dia a dia.`,
+        `Quando colocamos em perspectiva, as proporções são realmente impressionantes.`,
+        `A ciência mostra que pequenos mecanismos geram efeitos gigantescos.`,
+        `É por isso que ${subject} continua fascinando pesquisadores no mundo todo.`
       ]
     };
 
-    return bank[categoryKey] || bank.curiosidade;
+    return templates[categoryKey] || templates.curiosidade;
   }
 
-  function extractEmphasisWords(text, topicKeywords) {
-    const words = text.replace(/[.,!?;:()"]/g, '').split(/\s+/).filter(Boolean);
-    const emphasis = new Set();
+  function generateScript(topic, visualMode) {
+    const { key, profile } = detectCategory(topic);
+    const narrations = buildNarrations(topic, key);
+    const sceneDurationMs = 6000;
 
-    words.forEach((w) => {
-      const norm = normalizeText(w);
-      if (norm.length >= 7 || topicKeywords.includes(norm)) {
-        emphasis.add(norm);
-      }
-    });
-
-    if (emphasis.size === 0 && words.length > 1) {
-      emphasis.add(normalizeText(words[words.length - 1]));
-    }
-
-    return Array.from(emphasis);
-  }
-
-  function rebuildWordTimings(scene, topicWords) {
-    const rawWords = (scene.narration || '').trim().split(/\s+/).filter(Boolean);
-    const emphasisList = scene.emphasisWords && scene.emphasisWords.length
-      ? scene.emphasisWords
-      : extractEmphasisWords(scene.narration || '', topicWords || []);
-
-    if (rawWords.length === 0) {
-      scene.words = [];
-      return scene;
-    }
-
-    // Distribuição proporcional pelo peso silábico/comprimento dentro da janela útil (5.4s de 6.0s)
-    const usableDuration = Math.max(4.5, (scene.duration || 6) - 0.55);
-    const leadOffset = 0.2;
-    const weights = rawWords.map((w) => Math.max(2, w.replace(/[^a-zA-ZÀ-ÿ0-9]/g, '').length));
-    const totalWeight = weights.reduce((acc, val) => acc + val, 0);
-
-    let cursor = scene.startTime + leadOffset;
-    scene.words = rawWords.map((wordText, i) => {
-      const span = (weights[i] / totalWeight) * usableDuration;
-      const start = cursor;
-      const end = cursor + span;
-      cursor = end;
-      const cleanNorm = normalizeText(wordText.replace(/[.,!?;:()"]/g, ''));
-      const isEmphasis = emphasisList.includes(cleanNorm);
-
-      return {
-        text: wordText,
-        start,
-        end,
-        isEmphasis
-      };
-    });
-
-    scene.emphasisWords = emphasisList;
-    return scene;
-  }
-
-  function analyzeAndGenerate(topic, visualMode) {
-    const safeTopic = (topic || '').trim() || 'Por que o oceano profundo é mais misterioso que o espaço';
-    const categoryKey = detectCategory(safeTopic);
-    const catConfig = CATEGORIES[categoryKey];
-    const subject = extractCoreSubject(safeTopic);
-    const templates = buildTemplatesByCategory(categoryKey, safeTopic, subject);
-
-    const topicWords = normalizeText(safeTopic)
-      .split(/\s+/)
-      .filter((w) => w.length >= 4);
-
-    const scenes = templates.map((tpl, idx) => {
-      const startTime = idx * 6;
-      const duration = 6;
-      const scene = {
-        index: idx,
-        startTime,
-        endTime: startTime + duration,
-        duration,
-        title: tpl.title,
-        narration: tpl.narration,
-        cameraMove: catConfig.cameras[idx % catConfig.cameras.length],
-        transition: catConfig.transitions[idx % catConfig.transitions.length],
-        sfx: catConfig.sfx[idx % catConfig.sfx.length],
-        emphasisWords: extractEmphasisWords(tpl.narration, topicWords),
-        words: []
-      };
-      return rebuildWordTimings(scene, topicWords);
-    });
+    const scenes = narrations.map((narration, index) => ({
+      index,
+      startMs: index * sceneDurationMs,
+      endMs: (index + 1) * sceneDurationMs,
+      durationMs: sceneDurationMs,
+      narration,
+      text: narration,
+      cameraMove: CAMERA_MOVES[index % CAMERA_MOVES.length],
+      transition: profile.transitions[index % profile.transitions.length],
+      sfx: profile.sfxSequence[index % profile.sfxSequence.length],
+      words: buildWordTimings(narration, sceneDurationMs)
+    }));
 
     return {
-      id: 'proj_' + Date.now(),
-      topic: safeTopic,
-      category: categoryKey,
-      categoryLabel: catConfig.label,
-      bpm: catConfig.bpm,
-      visualMode: visualMode || '3d',
-      palette: Object.assign({}, catConfig.palette),
+      topic: topic.trim(),
+      visualMode: visualMode || "3d",
+      categoryKey: key,
+      category: profile.category,
+      tone: profile.tone,
+      palette: profile.palette,
+      musicStyle: profile.musicStyle,
+      totalDurationMs: 30000,
       scenes
     };
   }
 
+  function refreshSceneWords(scene) {
+    if (!scene) return;
+    scene.words = buildWordTimings(scene.narration || scene.text || "", scene.durationMs || 6000);
+  }
+
   global.AIDirector = {
-    analyzeAndGenerate,
-    rebuildWordTimings
+    generateScript,
+    refreshSceneWords
   };
 })(window);
